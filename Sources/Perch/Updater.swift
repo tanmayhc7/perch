@@ -149,31 +149,66 @@ final class Updater {
             return app
         }.value
 
-        // A small shell waits for this copy to quit, swaps the app (putting the old one back if the copy
-        // fails) and opens the new one. Paths go in as arguments, so nothing in them is read as shell.
-        let script = """
-        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-        rm -rf "$3.old"
-        if mv "$3" "$3.old" && ditto "$2" "$3"; then rm -rf "$3.old"; else rm -rf "$3"; mv "$3.old" "$3"; fi
-        xattr -dr com.apple.quarantine "$3" 2>/dev/null
-        open "$3"
-        rm -rf "$4"
-        """
         let swap = Process()
         swap.executableURL = URL(fileURLWithPath: "/bin/sh")
-        swap.arguments = ["-c", script, "perch-update", String(ProcessInfo.processInfo.processIdentifier), staged.path, appURL.path,
+        swap.arguments = ["-c", Self.swapScript, "perch-update", String(ProcessInfo.processInfo.processIdentifier), staged.path, appURL.path,
                           staged.deletingLastPathComponent().deletingLastPathComponent().path]
         try swap.run()
         NSApp.terminate(nil)
     }
 
-    /// "0.4.0" is newer than "0.3.12": compared number by number.
+    /// A small shell waits for this copy to quit, then swaps the app and opens it: arguments are the PID to wait for, the new
+    /// app, the installed app, and a folder to clean up. The installed app is moved aside under a name of its own (a stale
+    /// leftover can't get in the way), is put back if the copy fails, and is left alone and reopened if it can't be moved
+    /// aside at all. Paths go in as arguments, so nothing in them is read as shell.
+    static let swapScript = """
+    while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+    rm -rf "$3".old.* 2>/dev/null
+    old="$3.old.$$"
+    if mv "$3" "$old"; then
+      if ditto "$2" "$3"; then rm -rf "$old"; else rm -rf "$3"; mv "$old" "$3"; fi
+    fi
+    xattr -dr com.apple.quarantine "$3" 2>/dev/null
+    open "$3"
+    rm -rf "$4"
+    """
+
+    /// "0.4.0" is newer than "0.3.12", compared number by number; a release is newer than its own pre-release
+    /// ("0.6.0" over "0.6.0-beta"), and pre-releases order by their dotted parts ("beta.2" over "beta.1"), as in semver.
     static func isNewer(_ a: String, than b: String) -> Bool {
-        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        let (x, xpre) = parts(a), (y, ypre) = parts(b)
         for i in 0..<max(x.count, y.count) {
             let l = i < x.count ? x[i] : 0, r = i < y.count ? y[i] : 0
             if l != r { return l > r }
         }
-        return false
+        switch (xpre, ypre) {
+        case (nil, nil): return false
+        case (nil, _): return true
+        case (_, nil): return false
+        case (let p?, let q?):
+            for i in 0..<max(p.count, q.count) {
+                guard i < p.count else { return false }   // fewer parts is lower: "beta" < "beta.1"
+                guard i < q.count else { return true }
+                if p[i] == q[i] { continue }
+                switch (Int(p[i]), Int(q[i])) {
+                case (let m?, let n?): return m > n
+                case (_?, nil): return false               // numbers sort below words
+                case (nil, _?): return true
+                default: return p[i] > q[i]
+                }
+            }
+            return false
+        }
+    }
+
+    /// "v0.6.0-beta.1+build5" → ([0, 6, 0], ["beta", "1"]). Build metadata is ignored.
+    private static func parts(_ version: String) -> ([Int], [String]?) {
+        var s = Substring(version)
+        if s.hasPrefix("v") || s.hasPrefix("V") { s = s.dropFirst() }
+        if let plus = s.firstIndex(of: "+") { s = s[..<plus] }
+        let halves = s.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        let numbers = (halves.first ?? "").split(separator: ".").map { Int($0) ?? 0 }
+        let pre = halves.count > 1 ? halves[1].split(separator: ".").map(String.init) : nil
+        return (numbers, pre)
     }
 }

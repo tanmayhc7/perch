@@ -84,9 +84,25 @@ if running; then
   if running; then pkill -f "$dest/$APP/Contents/MacOS/" || true; fi
 fi
 
-rm -rf "$dest/$APP"
-ditto "$tmp/unzipped/$APP" "$dest/$APP" || die "couldn't copy $APP into $dest."
-xattr -dr com.apple.quarantine "$dest/$APP" 2>/dev/null || true
+# The new copy is made next to the old one first, so a failed copy (a full disk, Ctrl-C) leaves the old Perch where it was.
+new="$dest/.$APP.new.$$"
+old="$dest/.$APP.old.$$"
+rm -rf "$new"
+if ! ditto "$tmp/unzipped/$APP" "$new"; then
+  rm -rf "$new"
+  die "couldn't copy $APP into $dest. Your existing Perch, if any, was left as it was."
+fi
+xattr -dr com.apple.quarantine "$new" 2>/dev/null || true
+if [ -e "$dest/$APP" ] && ! mv "$dest/$APP" "$old"; then
+  rm -rf "$new"
+  die "couldn't replace the Perch in $dest. It was left as it was."
+fi
+if ! mv "$new" "$dest/$APP"; then
+  [ -e "$old" ] && mv "$old" "$dest/$APP"
+  rm -rf "$new"
+  die "couldn't put $APP into $dest. Your existing Perch, if any, was put back."
+fi
+rm -rf "$old"
 note "Installed to $dest/$APP"
 
 if [ -z "${PERCH_NO_OPEN:-}" ]; then
