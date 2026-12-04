@@ -22,6 +22,8 @@ final class NotchController {
     /// A menu from the notch (the ⋯ settings, the model chip, a tile's menu) is open. Its items hang outside
     /// the notch's rectangle, so the pointer over them must not count as having left the notch.
     private var menuOpen = false
+    /// A dialog (alert, open panel) is up: the notch stays closed and out of its way (see `NotchState.runDialog`).
+    private var dialogOpen = false
     private var swipe = CGPoint.zero
     private var swipeFired = false
     private var swipeIgnored = false
@@ -45,6 +47,18 @@ final class NotchController {
         p.hidesOnDeactivate = false
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        NotchState.dialogBegan = { [weak self] in
+            guard let self else { return }
+            self.dialogOpen = true
+            self.collapseWork?.cancel(); self.collapseWork = nil
+            self.collapse(restoreFocus: false)
+            self.panel.ignoresMouseEvents = true
+        }
+        NotchState.dialogEnded = { [weak self] in
+            guard let self else { return }
+            self.dialogOpen = false
+            self.panel.ignoresMouseEvents = !self.activeRect(slack: 2).contains(NSEvent.mouseLocation)
+        }
         env.state.expandAction = { [weak self] in self?.expand() }
         env.state.collapseAction = { [weak self] in self?.collapse() }
         env.state.focusPromptAction = { [weak self] in self?.focusPrompt() }
@@ -267,6 +281,32 @@ final class NotchController {
                             }
                         }
                     }
+                case "dialogtest":
+                    // Development: opens the notch, then a dialog through runDialog, and reports whether the notch stayed out
+                    // of the dialog's way (closed, panel not taking clicks) while it was up. The dialog is dismissed by a timer.
+                    func report(_ text: String) {
+                        guard let path = ProcessInfo.processInfo.environment["PERCH_DEBUG_LOG"], let h = FileHandle(forWritingAtPath: path) ?? { FileManager.default.createFile(atPath: path, contents: nil); return FileHandle(forWritingAtPath: path) }() else { return }
+                        h.seekToEndOfFile(); h.write(Data((text + "\n").utf8)); try? h.close()
+                    }
+                    self.expand(); self.env.state.pinned = true
+                    let before = "expanded_before=\(self.env.state.isExpanded) ignores_before=\(self.panel.ignoresMouseEvents)"
+                    let probe = Timer(timeInterval: 0.8, repeats: false) { [weak self] _ in
+                        MainActor.assumeIsolated {
+                            guard let self else { return }
+                            self.mouseMoved()   // what a mouse move during the dialog would do
+                            report("dialogtest \(before) | during: expanded=\(self.env.state.isExpanded) pinned=\(self.env.state.pinned) panel_ignores_mouse=\(self.panel.ignoresMouseEvents) dialogOpen=\(self.dialogOpen) modalWindow=\(NSApp.modalWindow != nil)")
+                            NSApp.abortModal()
+                        }
+                    }
+                    RunLoop.main.add(probe, forMode: .common)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        let alert = NSAlert()
+                        alert.messageText = "Weather for which city?"
+                        alert.addButton(withTitle: "Use this city")
+                        NSApp.activate(ignoringOtherApps: true)
+                        _ = NotchState.runDialog { alert.runModal() }
+                        report("dialogtest after: dialogOpen=\(self.dialogOpen) panel_ignores_mouse=\(self.panel.ignoresMouseEvents)")
+                    }
                 case "budgetclear": self.env.claude.clearBudget()
                 case "toastaction": self.env.state.toast?.action?()
                 case "budgetstate":
@@ -396,6 +436,7 @@ final class NotchController {
     private static let edge: CGFloat = 4
 
     private func mouseMoved() {
+        if dialogOpen { return }
         let loc = NSEvent.mouseLocation
         let st = env.state
         let inside = activeRect(slack: st.isExpanded ? 14 : 2).contains(loc) || notchRect.contains(loc)
@@ -426,7 +467,7 @@ final class NotchController {
     private let debug = ProcessInfo.processInfo.environment["PERCH_DEBUG"] == "1"
 
     func expand() {
-        guard !env.state.isExpanded else { return }
+        guard !env.state.isExpanded, !dialogOpen else { return }
         let t0 = CFAbsoluteTimeGetCurrent()
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         env.state.mode = .expanded

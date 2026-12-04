@@ -138,7 +138,7 @@ extension AppSettings {
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = fields[0].0
         while true {
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
             let rows = fields.map { (title: $0.0.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
                                      url: $0.1.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
             // A row with an address Perch can't read is not dropped quietly: say so and let the person fix it.

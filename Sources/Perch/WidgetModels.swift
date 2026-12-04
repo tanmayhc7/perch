@@ -418,7 +418,7 @@ final class WeatherModel {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
         use(city: field.stringValue)
     }
 
