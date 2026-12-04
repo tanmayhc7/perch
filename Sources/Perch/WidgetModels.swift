@@ -396,6 +396,8 @@ final class WeatherModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var fetched: Date?
     @ObservationIgnored private var running = false
+    /// Which forecast request is the current one; an answer for any other is stale and dropped.
+    @ObservationIgnored private var latestRequest = UUID()
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -427,22 +429,29 @@ final class WeatherModel {
         Task {
             if let p = await Self.geocode(q) {
                 place = p
+                // The old city's numbers must not stay up under the new name, even for a moment or if the forecast fails.
+                now = nil
+                fetched = nil
                 defaults.set(try? JSONEncoder().encode(p), forKey: "weatherPlace")
                 refresh(force: true)
             } else {
-                state = place == nil ? .needsCity : .ready
+                state = place == nil ? .needsCity : (now == nil ? .failed : .ready)
                 onAlert?(Toast(symbol: "magnifyingglass", tint: .warning, title: "Couldn't find “\(q)”", subtitle: "Try the city name on its own"))
             }
         }
     }
 
     func refresh(force: Bool = false) {
-        guard let place, !running, force || fetched == nil || Date().timeIntervalSince(fetched!) > 1800 else { return }
+        // A forced refresh (a new city) goes ahead even if a forecast is in flight; the older one's answer is then ignored.
+        guard let place, force || (!running && (fetched == nil || Date().timeIntervalSince(fetched!) > 1800)) else { return }
         running = true
+        let token = UUID()
+        latestRequest = token
         if now == nil { state = .loading }
         let f = useFahrenheit
         Task {
             let result = await Self.forecast(place, fahrenheit: f)
+            guard latestRequest == token else { return }
             running = false
             if let result { now = result; fetched = Date(); state = .ready } else if now == nil { state = .failed }
         }

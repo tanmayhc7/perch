@@ -58,6 +58,8 @@ final class NotchState {
     var dragHint = false
     var toast: Toast?
     private var queue: [Toast] = []
+    /// The toast taken off the queue and due on screen after the gap between two toasts.
+    private var pending: Toast?
     /// Keeps the notch open (the prompt field has focus, a menu is open, an answer is showing).
     var pinned = false
     var geometry: NotchGeometry
@@ -87,8 +89,9 @@ final class NotchState {
 
     func push(_ t: Toast) {
         // A burst (several sessions finishing at once) shouldn't keep the notch talking for a minute.
-        if toast?.title == t.title || queue.contains(where: { $0.title == t.title }) { return }
-        if toast == nil { show(t) } else if queue.count < 3 { queue.append(t) }
+        if toast?.title == t.title || pending?.title == t.title || queue.contains(where: { $0.title == t.title }) { return }
+        // Not while another toast is on, or is about to be (in the short gap after one ends): it waits its turn.
+        if toast == nil && pending == nil { show(t) } else if queue.count < 3 { queue.append(t) }
     }
 
     private func show(_ t: Toast) {
@@ -102,12 +105,15 @@ final class NotchState {
 
     func dismissToast() {
         toast = nil
-        if !queue.isEmpty {
-            let next = queue.removeFirst()
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(450))
-                self.show(next)
-            }
+        // One hand-off at a time. `pending` holds the next toast through the 450 ms gap, so a toast pushed in the
+        // gap queues behind it instead of showing at once and being overwritten.
+        guard pending == nil, !queue.isEmpty else { return }
+        let next = queue.removeFirst()
+        pending = next
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            self.pending = nil
+            if self.toast == nil { self.show(next) } else { self.queue.insert(next, at: 0) }
         }
     }
 }
@@ -174,7 +180,10 @@ final class AppSettings {
     /// location, which should only happen once you've asked for them.
     var enabledWidgets: Set<String> { didSet { d.set(Array(enabledWidgets).sorted(), forKey: "enabledWidgets") } }
     /// The Scratchpad widget's text.
-    var scratchpad: String { didSet { d.set(String(scratchpad.prefix(20_000)), forKey: "scratchpad") } }
+    var scratchpad: String { didSet { d.set(Self.capScratchpad(scratchpad), forKey: "scratchpad") } }
+    /// The most the Scratchpad keeps. The editor stops at it (it types through `capScratchpad`), so what is shown is what is saved.
+    static let scratchpadLimit = 20_000
+    static func capScratchpad(_ text: String) -> String { String(text.prefix(scratchpadLimit)) }
     /// The Quick links tile's shortcuts (at most `QuickLink.limit`).
     var quickLinks: [QuickLink] { didSet { d.set(try? JSONEncoder().encode(quickLinks), forKey: "quickLinks") } }
     var launchAtLogin: Bool {

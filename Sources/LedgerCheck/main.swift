@@ -118,7 +118,7 @@ do {
     func decode(_ s: String) -> LedgerBudget? { try? JSONDecoder().decode(LedgerBudget.self, from: Data(s.utf8)) }
     check(decode(#"{"tokens":5000000}"#)?.windowHours, 5, "missing window defaults to 5h")
     check(decode(#"{"tokens":-3,"windowHours":-2}"#), LedgerBudget(), "negative values ignored")
-    check(decode(#"{"tokens":"lots","windowHours":1e300}"#), LedgerBudget(), "wrong types and absurd windows ignored")
+    check(decode(#"{"tokens":"lots","windowHours":1e300}"#), LedgerBudget(windowHours: 24 * 366), "wrong types ignored; an absurd window is capped at a year")
     check(decode(#"{"usd":5,"windowHours":0.5}"#)?.windowText, "30m", "half-hour window")
     check(LedgerBudget(windowHours: 1.5).windowText, "1.5h", "fractional window")
     check(LedgerBudget(windowHours: 168).windowText, "7d", "a week")
@@ -206,6 +206,49 @@ do {
     check(Ledger.parseWindowHours("1.5h"), 1.5, "1.5h")
     check(Ledger.parseWindowHours("99d") == nil, true, "99d is out of range")
     check(Ledger.parseWindowHours("soon") == nil, true, "soon isn't a window")
+}
+
+// testBothLimitsCount (bug P1-1)
+do {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let req = LedgerRequest(ts: now.addingTimeInterval(-60), input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 30, counted: 1_000_000)
+    let s = LedgerSession(id: "a", cwd: "/a", updatedAt: now, streaming: 0, reqs: [req])
+    let both = ClaudeStats.compute(sessions: [s], budget: LedgerBudget(tokens: 10_000_000, usd: 20), now: now)
+    check(both.budgetUsedFraction, 1.5, "the dollar limit (150%) beats the token limit (10%)")
+    check(both.budgetPercentLeft, 0, "no percent left when a limit is passed")
+    check(both.budgetRemainingText, "over by $10.00", "remaining text names the limit that is passed")
+    let tokensFirst = ClaudeStats.compute(sessions: [s], budget: LedgerBudget(tokens: 1_100_000, usd: 100), now: now)
+    check(tokensFirst.budgetUsedFraction ?? 0 > 0.9, true, "the token limit counts when it is the closer one")
+    check(tokensFirst.budgetRemainingText, "100k left", "remaining text names the token limit then")
+    let only = ClaudeStats.compute(sessions: [s], budget: LedgerBudget(usd: 60), now: now)
+    check(only.budgetUsedFraction, 0.5, "a dollar budget alone still works")
+}
+
+// testWindowIsCappedNotReplaced (bug P1-3)
+do {
+    func decode(_ s: String) -> LedgerBudget? { try? JSONDecoder().decode(LedgerBudget.self, from: Data(s.utf8)) }
+    check(decode(#"{"tokens":1,"windowHours":960}"#)?.windowHours, 960, "40 days is kept as written (token-meter accepts it), not turned into 5h")
+    check(decode(#"{"tokens":1,"windowHours":0.0001}"#)?.windowHours, 1.0 / 60, "under a minute is raised to a minute")
+    check(decode(#"{"tokens":1,"windowHours":0}"#)?.windowHours, 5, "zero is the 5h default")
+}
+
+// testUnreadableBudgetFileIsNotOverwritten (bug P1-2)
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ledger-unreadable-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("budget.json")
+    let half = #"{"tokens":5000000,"usd":20,"windowHo"#
+    try? half.write(to: file, atomically: true, encoding: .utf8)
+    check(Ledger.updateBudget(windowHours: 24, in: dir), false, "a half-written file is not written over by a window change")
+    check(Ledger.updateBudget(tokens: .set(1_000_000), in: dir), false, "nor by a new limit")
+    check(Ledger.restoreBudget(LedgerBudget(tokens: 1_000_000), in: dir), false, "nor by an undo")
+    check((try? String(contentsOf: file, encoding: .utf8)) == half, true, "the file is exactly as it was")
+    try? "".write(to: file, atomically: true, encoding: .utf8)
+    check(Ledger.updateBudget(tokens: .set(2_000_000), in: dir), true, "an empty file counts as no file")
+    check(Ledger.readBudget(in: dir)?.tokens, 2_000_000, "and the new limit is written")
+    try? "[1,2,3]".write(to: file, atomically: true, encoding: .utf8)
+    check(Ledger.updateBudget(tokens: .set(3_000_000), in: dir), false, "a JSON array isn't a budget file either")
 }
 
 print(failures == 0 ? "✓ LedgerKit checks passed" : "\(failures) check(s) failed")

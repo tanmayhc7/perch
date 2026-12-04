@@ -10,6 +10,9 @@ final class ScreenCapture {
     private(set) var recordingSince: Date?
     /// A screenshot selection is under way.
     private(set) var selecting = false
+    /// A capture has been asked for and is waiting out the moment the notch takes to close. Claimed at once, so a second
+    /// press in that moment can't start a second capture.
+    private(set) var starting = false
     var isRecording: Bool { recordingSince != nil }
 
     @ObservationIgnored var onAlert: ((Toast) -> Void)?
@@ -60,13 +63,15 @@ final class ScreenCapture {
     /// Opens the crosshair: drag for an area, Space for a window, Esc to cancel, hold Control to copy instead of save.
     /// `interactive: false` takes the whole screen (used by tests).
     func screenshot(interactive: Bool = true, to destination: URL? = nil) {
-        guard process == nil, allowed() else { return }
+        guard process == nil, !starting, !selecting, allowed() else { return }
         let file = destination ?? Self.saveFolder.appendingPathComponent(Self.fileName("Screenshot", ext: "png"))
         closeNotch()
         selecting = true
+        starting = true
         Task {
             // Let the notch finish closing before the picture is taken.
             try? await Task.sleep(for: .milliseconds(450))
+            starting = false
             run(arguments: (interactive ? ["-i"] : ["-x"]) + [file.path]) { [weak self] status, errors in
                 guard let self else { return }
                 self.selecting = false
@@ -90,11 +95,13 @@ final class ScreenCapture {
 
     /// Records the main display until stopped. The system's recording indicator shows in the menu bar meanwhile.
     func startRecording(to destination: URL? = nil) {
-        guard process == nil, allowed() else { return }
+        guard process == nil, !starting, allowed() else { return }
         let file = destination ?? Self.saveFolder.appendingPathComponent(Self.fileName("Screen Recording", ext: "mov"))
         closeNotch()
+        starting = true
         Task {
             try? await Task.sleep(for: .milliseconds(450))
+            starting = false
             recordingSince = Date()
             run(arguments: ["-v", "-x", file.path]) { [weak self] status, errors in
                 guard let self else { return }

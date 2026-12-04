@@ -49,12 +49,45 @@ struct QuickLink: Codable, Equatable, Identifiable {
                            QuickLink(title: "GitHub", url: "https://github.com"),
                            QuickLink(title: "Gmail", url: "https://mail.google.com")]
 
-    /// The address to open: "github.com" is taken as https://github.com.
+    /// The address to open. Anything that starts with a scheme keeps it ("https://x", "mailto:a@b", "tel:+1555", "slack:open",
+    /// in any letter case); a bare "github.com" or "localhost:3000/path" is taken as https. Schemes that run code or
+    /// read page content ("javascript:", "data:", "vbscript:") are refused.
     var destination: URL? {
         let t = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return nil }
-        return URL(string: t.contains("://") || t.hasPrefix("mailto:") ? t : "https://" + t)
+        if let colon = t.firstIndex(of: ":") {
+            let scheme = t[..<colon]
+            let rest = t[t.index(after: colon)...]
+            let schemeLike = scheme.first?.isLetter == true && scheme.allSatisfy { $0.isLetter || $0.isNumber || "+-.".contains($0) }
+            // "host:3000" and "host:3000/path" are a host and a port, not a scheme.
+            let digits = rest.prefix(while: \.isNumber)
+            // (Phone-like schemes take digits too: "tel:5551234567" is a number, so they never count as a host.)
+            let numberSchemes: Set<String> = ["tel", "sms", "facetime", "facetime-audio", "mailto", "imessage"]
+            let isPort = !numberSchemes.contains(scheme.lowercased()) && !digits.isEmpty && digits.count <= 5
+                && (rest.dropFirst(digits.count).first.map { "/?#".contains($0) } ?? true)
+            if schemeLike && !isPort {
+                guard !["javascript", "data", "vbscript"].contains(scheme.lowercased()),
+                      var parts = URLComponents(string: t) else { return nil }
+                parts.scheme = scheme.lowercased()
+                return parts.url
+            }
+        }
+        return URL(string: "https://" + t)
     }
+    /// The edit form's rows as links: rows with no address are dropped, a missing name becomes the site's, and the same link
+    /// entered twice is kept once. `unreadable` holds the addresses Perch can't open, so the form can say so instead of
+    /// quietly dropping them.
+    static func normalized(rows: [(title: String, url: String)]) -> (links: [QuickLink], unreadable: [String]) {
+        var links: [QuickLink] = [], unreadable: [String] = []
+        for row in rows where !row.url.isEmpty {
+            let link = QuickLink(title: row.title, url: row.url)
+            guard link.destination != nil else { unreadable.append(row.url); continue }
+            let named = row.title.isEmpty ? QuickLink(title: link.host, url: row.url) : link
+            if !links.contains(named) { links.append(named) }
+        }
+        return (links, unreadable)
+    }
+
     var host: String {
         guard let d = destination else { return url }
         let h = d.host() ?? d.absoluteString
@@ -104,12 +137,19 @@ extension AppSettings {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = fields[0].0
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        quickLinks = fields.compactMap { name, url in
-            let u = url.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            let link = QuickLink(title: name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), url: u)
-            guard link.destination != nil else { return nil }
-            return link.title.isEmpty ? QuickLink(title: link.host, url: u) : link
+        while true {
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let rows = fields.map { (title: $0.0.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                                     url: $0.1.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            // A row with an address Perch can't read is not dropped quietly: say so and let the person fix it.
+            let result = QuickLink.normalized(rows: rows)
+            if !result.unreadable.isEmpty {
+                alert.informativeText = "Couldn't read: " + result.unreadable.map { "“\($0)”" }.joined(separator: ", ")
+                    + ". Use an address like github.com, https://…, mailto:… or tel:…, or clear the row."
+                continue
+            }
+            quickLinks = result.links
+            return
         }
     }
 }
@@ -234,11 +274,11 @@ struct LinksTile: View {
                 } else if wide {
                     // Alone on the slide: two columns, so the rows don't stretch across the whole notch.
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 4) {
-                        ForEach(links) { LinkRow(link: $0, theme: settings.theme, narrow: narrow) { state.collapseAction() } }
+                        ForEach(Array(links.enumerated()), id: \.offset) { LinkRow(link: $0.element, theme: settings.theme, narrow: narrow) { state.collapseAction() } }
                     }
                     Spacer(minLength: 0)
                 } else {
-                    ForEach(links) { LinkRow(link: $0, theme: settings.theme, narrow: narrow) { state.collapseAction() } }
+                    ForEach(Array(links.enumerated()), id: \.offset) { LinkRow(link: $0.element, theme: settings.theme, narrow: narrow) { state.collapseAction() } }
                     Spacer(minLength: 0)
                 }
             }
