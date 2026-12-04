@@ -91,9 +91,11 @@ public struct LedgerBudget: Sendable, Equatable, Codable {
         return v
     }
 
-    /// Between one minute and 31 days; anything else falls back to token-meter's default of 5 hours.
+    /// Kept between one minute and a year. token-meter accepts any window (`/token-budget all 40d` writes 960 hours), so
+    /// Perch reads what it wrote instead of swapping it for 5 hours; only an absurd value is capped. A missing, zero, negative
+    /// or non-numeric window is token-meter's default of 5 hours.
     private static func hours(_ h: Double) -> Double {
-        h.isFinite && h >= 1.0 / 60 && h <= 24 * 31 ? h : 5
+        h.isFinite && h > 0 ? min(max(h, 1.0 / 60), 24 * 366) : 5
     }
 
     /// "5h", "1.5h", "30m".
@@ -177,7 +179,7 @@ public enum Ledger {
     @discardableResult
     public static func restoreBudget(_ previous: LedgerBudget, in dir: URL = defaultDirectory) -> Bool {
         let url = dir.appendingPathComponent("budget.json")
-        var object = ((try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+        guard var object = readObject(url) else { return false }
         if object["tokens"] != nil || object["usd"] != nil { return false }
         if let t = previous.tokens { object["tokens"] = t }
         if let u = previous.usd { object["usd"] = u }
@@ -191,7 +193,7 @@ public enum Ledger {
     public static func updateBudget(tokens: BudgetLimit = .keep, usd: BudgetLimit = .keep, windowHours: Double? = nil,
                                     in dir: URL = defaultDirectory) -> Bool {
         let url = dir.appendingPathComponent("budget.json")
-        var object = ((try? Data(contentsOf: url)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
+        guard var object = readObject(url) else { return false }
         func apply(_ key: String, _ change: BudgetLimit) -> Bool {
             switch change {
             case .keep: return true
@@ -228,6 +230,16 @@ public enum Ledger {
               let n = Double(t.dropLast()) else { return nil }
         let hours = n * (t.hasSuffix("d") ? 24 : 1)
         return hours >= 1.0 / 60 && hours <= 24 * 31 ? hours : nil
+    }
+
+    /// The current contents of `budget.json` as an object: empty when there is no file (or an empty one), nil when the file is
+    /// there but isn't a JSON object, say half-written. Callers must not write over a nil: that would replace limits that are
+    /// merely unreadable right now with an empty budget.
+    private static func readObject(_ url: URL) -> [String: Any]? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if data.allSatisfy({ $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }) { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     /// Whole-file replace, so a Claude Code session reading it never sees half a file.
@@ -272,21 +284,24 @@ public struct ClaudeStats: Sendable, Equatable {
     public var isResponding: Bool { !responding.isEmpty }
     public var streamingTokens: Double { responding.reduce(0) { $0 + $1.streaming } }
 
-    /// Fraction of the token budget used (0…), or nil with no token budget.
+    private var tokenFraction: Double? { budget?.tokens.flatMap { $0 > 0 ? windowTokens / $0 : nil } }
+    private var dollarFraction: Double? { budget?.usd.flatMap { $0 > 0 ? windowUSD / $0 : nil } }
+
+    /// Fraction of the budget used (0…), or nil with no limit. With both a token and a dollar limit it is the larger
+    /// of the two: token-meter warns on each limit separately, so the one closest to running out is the one that counts.
     public var budgetUsedFraction: Double? {
-        if let t = budget?.tokens, t > 0 { return windowTokens / t }
-        if let u = budget?.usd, u > 0 { return windowUSD / u }
-        return nil
+        [tokenFraction, dollarFraction].compactMap { $0 }.max()
     }
 
-    /// What's left of the budget, as text ("1.2M left", "$3.40 left", "over by 200k").
+    /// What's left of the budget, as text ("1.2M left", "$3.40 left", "over by 200k"): for the limit closest to running out.
     public var budgetRemainingText: String? {
-        if let t = budget?.tokens, t > 0 {
-            let left = t - windowTokens
+        let t = tokenFraction, u = dollarFraction
+        if let tf = t, u == nil || tf >= u! {
+            let left = (budget?.tokens ?? 0) - windowTokens
             return left >= 0 ? "\(TokenFormat.short(left)) left" : "over by \(TokenFormat.short(-left))"
         }
-        if let u = budget?.usd, u > 0 {
-            let left = u - windowUSD
+        if u != nil, let limit = budget?.usd {
+            let left = limit - windowUSD
             return left >= 0 ? String(format: "$%.2f left", left) : String(format: "over by $%.2f", -left)
         }
         return nil
