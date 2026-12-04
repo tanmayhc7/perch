@@ -15,6 +15,8 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>Perch shows what's playing in Spotify or Apple Music and lets you play, pause and skip from the notch.</string>
+    <key>NSLocationWhenInUseUsageDescription</key><string>Perch shows the weather where you are when you press the location button on the weather tile. Your location is only read when you press it.</string>
+    <key>NSLocationUsageDescription</key><string>Perch shows the weather where you are when you press the location button on the weather tile. Your location is only read when you press it.</string>
     <key>NSCalendarsFullAccessUsageDescription</key><string>Perch shows your next meeting and a Join button. Calendar data stays on your Mac.</string>
     <key>NSCalendarsUsageDescription</key><string>Perch shows your next meeting and a Join button. Calendar data stays on your Mac.</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Tanmay Chandavarkar. AGPL-3.0 license.</string>

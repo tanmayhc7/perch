@@ -201,7 +201,7 @@ Each does nothing until switched on, and the polling ones run only while the not
 | GitHub | One `gh api graphql` call: your open PRs with their `statusCheckRollup` state, plus a search for PRs waiting for your review. Uses the `gh` you're signed in with (found in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `/usr/bin`); refreshes at most every 90 s; killed after 25 s |
 | Scratchpad | A `TextEditor` saved to preferences as you type (20,000 characters at most) |
 | System glance | `IOPSCopyPowerSourcesInfo` (battery), `host_statistics` (CPU ticks), `host_statistics64` and the `kern.memorystatus_vm_pressure_level` sysctl (memory), the volume's available capacity (disk), and `system_profiler -json SPBluetoothDataType` every two minutes for AirPods and other devices; sampled every 2 s |
-| Weather | [Open-Meteo](https://open-meteo.com): the city you type is looked up once (geocoding), then the forecast for its coordinates is fetched at most every 30 minutes; °F or °C by your region |
+| Weather | [Open-Meteo](https://open-meteo.com) for the forecast, fetched at most every 30 minutes (°F or °C by your region). The city comes from a picker window: about 500 major cities are built in (`CityList.swift`: name and country only, with other spellings; matching forgives typos by edit distance), and for anything else, from three letters on, open-meteo.com's place search is asked a moment after you stop typing. A built-in city's coordinates are looked up in its own country when you pick it. The location arrow on the tile uses CoreLocation once (kilometre accuracy) and Apple's reverse geocoder for the place's name |
 | Volume & brightness | Core Audio (`'vmvc'`, the virtual main volume the volume keys use, and `kAudioDevicePropertyMute`); brightness through the private `DisplayServices` library, looked up with `dlopen`/`dlsym` at run time. If that is missing the slider is hidden |
 
 ## Permissions
@@ -212,6 +212,7 @@ Each does nothing until switched on, and the polling ones run only while the not
 | First time Apple Music is open | Automation → Music | The same, for Apple Music |
 | You click **Show my calendar** | Calendars | To show today's agenda, and the countdown beside the notch before a meeting |
 | Perch first checks a shelved file in Desktop, Documents or Downloads | Files and Folders | To tell whether it's still there; if you say No, the files simply stay on the shelf |
+| You tap the weather tile's location arrow | Location Services | To find the weather where you are; only read when you tap it |
 | You press **Screenshot** or **Record** | Screen Recording | To capture the screen; without it macOS would return a picture with only the wallpaper in it |
 | You turn on **Do Not Disturb during focus timer** | Adding two shortcuts in Shortcuts | To turn Do Not Disturb on and off for the timer |
 | Your wallpaper is in Desktop, Documents or Downloads, and you choose **Auto** | Files and Folders | To read the wallpaper file to pick colours |
@@ -233,7 +234,7 @@ switched to it (0.5.2) asks once more.
 - YouTube focus music loads youtube.com in a hidden page, like opening the video in a browser; nothing else is sent.
 - The Focus option runs the two Perch shortcuts with Apple's `shortcuts` command; they read and set your Focus only.
 - Nest widgets run only once switched on. **Clipboard history** is text, in memory, never saved or sent. **GitHub** runs
-  your own `gh`. **Weather** sends the typed city, then its coordinates, to open-meteo.com.
+  your own `gh`. **Weather** sends what you type in the city window (from three letters, and only for places not in the built-in list), then the chosen place's coordinates, to open-meteo.com. The location arrow reads your location only when you tap it (macOS asks once) and sends those coordinates to open-meteo.com for the forecast and to Apple's geocoder for the place's name.
 - **Updates:** once a day Perch asks GitHub (`api.github.com`) for the latest release; no personal data is in the
   request. It never installs anything without a click. Turn the check off under **⋯ → Tell me when an update is out**.
 - Files on the shelf are only referenced, never copied or uploaded.
@@ -313,6 +314,7 @@ Set `VERSION=x.y.z` to override the version taken from the latest git tag.
 | `Sources/Perch/NotchController.swift` | The panel over the notch, hover, drag and swipe detection, debug hooks |
 | `Sources/Perch/RootView.swift`, `ExpandedView.swift`, `Components.swift` | The SwiftUI views and shared pieces |
 | `Sources/Perch/Slides.swift`, `NestWidgets.swift`, `WidgetModels.swift` | The slides, the Nest's paging, each widget's view, and the models behind them |
+| `Sources/Perch/CityList.swift`, `CityPicker.swift`, `Location.swift` | The weather tile's city window: the built-in cities and typo-tolerant search, the picker window with live suggestions, and the one-shot location lookup |
 | `Sources/Perch/ClaudeModel.swift`, `PromptModel.swift` | The Claude stats and Ask Claude |
 | `Sources/Perch/PlayerModel.swift`, `FocusMusic.swift`, `YouTubeAudio.swift` | Music players; focus music and the hidden YouTube page |
 | `Sources/Perch/Models.swift`, `FocusLink.swift` | Shelf, calendar, timer; the Do Not Disturb shortcuts |
@@ -326,6 +328,7 @@ Set `VERSION=x.y.z` to override the version taken from the latest git tag.
 
 ```bash
 swift run LedgerCheck                              # checks for the ledger reader
+./scripts/check-cities.sh                          # checks for the city search (typos, old names, the list itself)
 swift run Perch --snapshot docs/images             # re-render the README screenshots from sample data
 swift run Perch --snapshot-bare <dir>              # the notch alone on a transparent background (for videos)
 PERCH_DEBUG=1 open dist/Perch.app                  # then:
