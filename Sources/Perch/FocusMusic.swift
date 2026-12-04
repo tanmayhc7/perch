@@ -66,7 +66,7 @@ final class FocusMusic {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard NotchState.runDialog({ panel.runModal() }) == .OK, let url = panel.url else { return }
         guard (try? AVAudioPlayer(contentsOf: url)) != nil else {
             onAlert?(Toast(symbol: "music.note", tint: .warning, title: "Can't play that file", subtitle: url.lastPathComponent))
             return
@@ -88,7 +88,7 @@ final class FocusMusic {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
         guard let id = YouTubeAudio.videoID(from: field.stringValue) else {
             onAlert?(Toast(symbol: "play.rectangle", tint: .warning, title: "That isn't a YouTube video link",
                            subtitle: "Copy the link from the video's Share button"))

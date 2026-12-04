@@ -85,6 +85,19 @@ final class NotchState {
 
     init(geometry: NotchGeometry) { self.geometry = geometry }
 
+    /// Set by the controller: closes the notch and keeps it closed while a dialog is up, then lets it open again.
+    @MainActor static var dialogBegan: () -> Void = {}
+    @MainActor static var dialogEnded: () -> Void = {}
+
+    /// Runs a dialog (an alert, an open panel). The notch's panel floats above dialogs and is still taking clicks over the
+    /// part of the screen a dialog opens on, so a click on the dialog's button reached the panel instead and did nothing
+    /// until the notch had been closed by clicking elsewhere. The notch is closed first and stays closed until the dialog is done.
+    @MainActor static func runDialog<T>(_ show: () -> T) -> T {
+        dialogBegan()
+        defer { dialogEnded() }
+        return show()
+    }
+
     var isExpanded: Bool { mode == .expanded }
 
     func push(_ t: Toast) {

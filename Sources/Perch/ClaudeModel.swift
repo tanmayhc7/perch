@@ -54,7 +54,7 @@ final class ClaudeModel {
         alert.addButton(withTitle: "Clear budget")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
         clearBudget()
     }
 
@@ -97,7 +97,7 @@ final class ClaudeModel {
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)
         alert.window.initialFirstResponder = box
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
         let text = box.stringValue
         switch field {
         case .tokens:
