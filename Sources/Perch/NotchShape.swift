@@ -47,6 +47,15 @@ enum NotchLayout {
 
     static func shoulder(expanded: Bool) -> CGFloat { expanded ? 14 : 6 }
 
+    /// Where a file drag counts as "at the notch": a narrow, short area under it to start with, and the whole open notch
+    /// once it has opened (so the outer edges of the AirDrop and Shelf targets, which reach almost to the edge of the open
+    /// notch, still count). `edge` reaches above the top of the screen, where the pointer rests against it.
+    static func dragZone(midX: CGFloat, top: CGFloat, notchHeight: CGFloat, dropMode: Bool, edge: CGFloat) -> CGRect {
+        let depth: CGFloat = dropMode ? 300 : notchHeight + 90
+        let width: CGFloat = dropMode ? expandedWidth : 560
+        return CGRect(x: midX - width / 2, y: top - depth, width: width, height: depth + edge)
+    }
+
     static func hasEars(claude: ClaudeModel, timer: FocusTimer, calendar: CalendarModel, recording: Bool = false, now: Date = Date()) -> Bool {
         recording || claude.stats.isResponding || timer.phase != .idle || meetingSoon(calendar, now: now) != nil
     }

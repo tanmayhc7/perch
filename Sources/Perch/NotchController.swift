@@ -517,8 +517,7 @@ final class NotchController {
               pb.types?.contains(.fileURL) == true else { return }
         let loc = NSEvent.mouseLocation
         let g = st.geometry
-        let depth = st.dropMode ? 300 : g.height + 90
-        let zone = NSRect(x: g.midX - 280, y: g.top - depth, width: 560, height: depth + Self.edge)
+        let zone = NotchLayout.dragZone(midX: g.midX, top: g.top, notchHeight: g.height, dropMode: st.dropMode, edge: Self.edge)
         let near = zone.contains(loc)
         // A file drag is under way: tell people the notch takes drops.
         if !st.isExpanded, !near, !st.dragHint { st.dragHint = true }

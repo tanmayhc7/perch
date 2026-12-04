@@ -622,7 +622,7 @@ struct CaptureTile: View {
                     capture.screenshot()
                 }
                 .opacity(capture.isRecording ? 0.4 : 1)
-                .disabled(capture.isRecording || capture.selecting)
+                .disabled(capture.isRecording || capture.selecting || capture.starting)
                 if let since = capture.recordingSince {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         CaptureButton(symbol: "stop.fill", title: elapsed(ctx.date.timeIntervalSince(since)), tint: Color(red: 1, green: 0.36, blue: 0.36),
@@ -633,7 +633,7 @@ struct CaptureTile: View {
                                   help: "Record the main screen until you press Stop. The recording is saved where screenshots go.") {
                         capture.toggleRecording()
                     }
-                    .disabled(capture.selecting)
+                    .disabled(capture.selecting || capture.starting)
                 }
             }
         }
