@@ -97,7 +97,9 @@ struct ScratchpadTile: View {
         @Bindable var s = settings
         Tile(padding: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                WidgetHeader(title: "SCRATCHPAD", symbol: s.scratchpad.isEmpty ? nil : "doc.on.doc", help: "Copy it all") {
+                WidgetHeader(title: s.scratchpad.count >= AppSettings.scratchpadLimit - 1_000
+                                 ? "SCRATCHPAD · \(s.scratchpad.count.formatted())/\(AppSettings.scratchpadLimit.formatted())" : "SCRATCHPAD",
+                             symbol: s.scratchpad.isEmpty ? nil : "doc.on.doc", help: "Copy it all") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(settings.scratchpad, forType: .string)
                 }
@@ -107,7 +109,8 @@ struct ScratchpadTile: View {
                             .font(.system(size: 11.5)).foregroundStyle(.white.opacity(s.scratchpad.isEmpty ? 0.35 : 0.9))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } else {
-                        TextEditor(text: $s.scratchpad)
+                        TextEditor(text: Binding(get: { s.scratchpad },
+                                                 set: { s.scratchpad = AppSettings.capScratchpad($0) }))
                             .font(.system(size: 11.5))
                             .scrollContentBackground(.hidden)
                             .foregroundStyle(.white.opacity(0.92))
