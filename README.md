@@ -65,7 +65,7 @@ fit on a slide; switch on more and **a new slide appears by itself**.
 <tr>
 <td align="center">📝<br><b>Scratchpad</b><br><sub>A note that saves itself</sub></td>
 <td align="center">📊<br><b>System glance</b><br><sub>Battery, CPU, memory, AirPods</sub></td>
-<td align="center">⛅<br><b>Weather</b><br><sub>Any city you type in</sub></td>
+<td align="center">⛅<br><b>Weather</b><br><sub>Type a city (typos are fine) or tap the location arrow</sub></td>
 <td align="center">🔊<br><b>Volume & brightness</b><br><sub>Two sliders</sub></td>
 </tr>
 </table>
@@ -105,7 +105,7 @@ and installs it for you. No Terminal needed. Turn the notice off in the menu if 
 ## Good to know
 
 - **Private by design.** Everything stays on your Mac. No analytics, no accounts, no server. Widgets only run once you switch them on.
-- **It asks before it touches anything:** calendars, Spotify and Apple Music control, screen recording (for the Screenshot and Record buttons) and Do Not Disturb each ask the first time you use them.
+- **It asks before it touches anything:** calendars, Spotify and Apple Music control, screen recording (for the Screenshot and Record buttons), your location (only when you tap the weather tile's location arrow) and Do Not Disturb each ask the first time you use them.
 - **Needs [token-meter](https://github.com/tanmayhc7/claude-token-meter)** (a Claude Code plugin) for the Claude numbers. The rest works without it.
 - Not notarized by Apple yet; the install line takes care of the usual "unidentified developer" warning.
 

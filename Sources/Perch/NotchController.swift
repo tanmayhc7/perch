@@ -1,4 +1,5 @@
 import AppKit
+import CoreLocation
 import LedgerKit
 import SwiftUI
 
@@ -280,6 +281,17 @@ final class NotchController {
                                 h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
                             }
                         }
+                    }
+                case _ where cmd.hasPrefix("citypicker:"):
+                    // citypicker:<text>|<png path>: the city dialog with <text> typed, saved as a picture, then closed
+                    let parts = cmd.dropFirst(11).split(separator: "|", maxSplits: 1).map(String.init)
+                    let wait = Double(ProcessInfo.processInfo.environment["PERCH_DEBUG_WAIT"] ?? "") ?? 3
+                    if parts.count == 2 { CityPickerController.debugShow(typing: parts[0], to: URL(fileURLWithPath: parts[1]), wait: wait) }
+                case "locationstate":
+                    let status = CLLocationManager().authorizationStatus
+                    let line = "location status=\(status.rawValue) (0 not asked, 2 denied, 3 allowed) weather=\(self.env.widgets.weather.place?.name ?? "-")\n"
+                    if let path = ProcessInfo.processInfo.environment["PERCH_DEBUG_LOG"], let h = FileHandle(forWritingAtPath: path) ?? { FileManager.default.createFile(atPath: path, contents: nil); return FileHandle(forWritingAtPath: path) }() {
+                        h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
                     }
                 case "dialogtest":
                     // Development: opens the notch, then a dialog through runDialog, and reports whether the notch stayed out

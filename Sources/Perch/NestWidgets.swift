@@ -314,10 +314,19 @@ struct WeatherTile: View {
                                 Text("Feels \(Int(n.feelsLike.rounded()))°")
                             }
                             .font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                            .padding(.trailing, 26)   // room for the location button
                         }
                     }
                 }
             }
+        }
+        // Where am I? One press finds this Mac's location (macOS asks once) and shows the weather there.
+        .overlay(alignment: .bottomTrailing) {
+            IconButton(symbol: w.locating || w.place?.isCurrent == true ? "location.fill" : "location", size: 24, filled: false, theme: settings.theme,
+                       help: w.place?.isCurrent == true ? "Your location (press to update)" : "Use my current location") { w.useCurrentLocation() }
+                .opacity(w.locating ? 0.45 : 1)
+                .disabled(w.locating)
+                .padding(8)
         }
     }
 }

@@ -385,7 +385,8 @@ final class SystemModel {
 @MainActor @Observable
 final class WeatherModel {
     enum State: Equatable { case needsCity, loading, ready, failed }
-    struct Place: Codable, Equatable { var name: String; var latitude: Double; var longitude: Double }
+    /// `isCurrent` marks a place found with the location button (optional so places saved before it existed still load).
+    struct Place: Codable, Equatable { var name: String; var latitude: Double; var longitude: Double; var isCurrent: Bool? = nil }
     struct Now: Equatable { var temperature: Double; var feelsLike: Double; var high: Double; var low: Double; var code: Int; var isDay: Bool }
 
     private(set) var state: State
@@ -406,37 +407,85 @@ final class WeatherModel {
         state = saved == nil ? .needsCity : .loading
     }
 
+    /// Opens the city dialog (suggestions as you type, typos forgiven) and switches to what was picked.
     func chooseCity() {
-        let alert = NSAlert()
-        alert.messageText = "Weather for which city?"
-        alert.informativeText = "Perch looks the city up on open-meteo.com. Nothing else is sent."
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.placeholderString = "City, e.g. Pune"
-        field.stringValue = place?.name ?? ""
-        alert.accessoryView = field
-        alert.addButton(withTitle: "Use this city")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        alert.window.initialFirstResponder = field
-        guard NotchState.runDialog({ alert.runModal() }) == .alertFirstButtonReturn else { return }
-        use(city: field.stringValue)
+        CityPicker.choose(current: place?.name) { [weak self] pick in
+            if let pick { self?.use(suggestion: pick) }
+        }
     }
 
+    /// A picked suggestion: a built-in city has no coordinates yet, so they are looked up (in its own country) first.
+    func use(suggestion s: CitySuggestion) {
+        state = .loading
+        Task {
+            var lat = s.latitude, lon = s.longitude
+            if lat == nil || lon == nil {
+                let found = await Self.search(s.name, count: 1, countryCode: s.countryCode).first
+                lat = found?.latitude
+                lon = found?.longitude
+            }
+            guard let lat, let lon else {
+                state = now == nil ? (place == nil ? .needsCity : .failed) : .ready
+                onAlert?(Toast(symbol: "magnifyingglass", tint: .warning, title: "Couldn't find “\(s.name)”", subtitle: "Check your connection and try again"))
+                return
+            }
+            adopt(Place(name: s.name, latitude: lat, longitude: lon))
+        }
+    }
+
+    /// Typed text with no suggestion picked (the first match is used). Kept for the debug hook.
     func use(city: String) {
         let q = city.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        if let pick = CityList.search(q, limit: 1).first { use(suggestion: pick); return }
         state = .loading
         Task {
-            if let p = await Self.geocode(q) {
-                place = p
-                // The old city's numbers must not stay up under the new name, even for a moment or if the forecast fails.
-                now = nil
-                fetched = nil
-                defaults.set(try? JSONEncoder().encode(p), forKey: "weatherPlace")
-                refresh(force: true)
+            if let found = await Self.search(q, count: 1, countryCode: nil).first, let lat = found.latitude, let lon = found.longitude {
+                adopt(Place(name: found.name, latitude: lat, longitude: lon))
             } else {
                 state = place == nil ? .needsCity : (now == nil ? .failed : .ready)
                 onAlert?(Toast(symbol: "magnifyingglass", tint: .warning, title: "Couldn't find “\(q)”", subtitle: "Try the city name on its own"))
+            }
+        }
+    }
+
+    /// Switches to a new place: the old city's numbers must not stay up under the new name, even for a moment or if the
+    /// forecast fails.
+    private func adopt(_ p: Place) {
+        place = p
+        now = nil
+        fetched = nil
+        defaults.set(try? JSONEncoder().encode(p), forKey: "weatherPlace")
+        refresh(force: true)
+    }
+
+    /// True while the location button is working (asking for permission, finding the place, looking up its name).
+    private(set) var locating = false
+    @ObservationIgnored private let locator = LocationFetcher()
+
+    /// The location button: finds where this Mac is (macOS asks once for permission), names the place, and shows its weather.
+    func useCurrentLocation() {
+        guard !locating else { return }
+        locating = true
+        Task {
+            defer { locating = false }
+            do {
+                let found = try await locator.current()
+                var p = Place(name: found.name, latitude: found.latitude, longitude: found.longitude)
+                p.isCurrent = true
+                adopt(p)
+            } catch let failure as LocationFetcher.Failure {
+                switch failure {
+                case .denied:
+                    onAlert?(Toast(symbol: "location.slash.fill", tint: .warning, title: "Allow Location for Perch",
+                                   subtitle: "Turn it on in System Settings, then try again", actionTitle: "Open", action: {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
+                    }, seconds: 10))
+                case .failed, .timedOut:
+                    onAlert?(Toast(symbol: "location.slash.fill", tint: .warning, title: "Couldn't find your location", subtitle: "Try again in a moment"))
+                }
+            } catch {
+                onAlert?(Toast(symbol: "location.slash.fill", tint: .warning, title: "Couldn't find your location"))
             }
         }
     }
@@ -463,14 +512,20 @@ final class WeatherModel {
         return URLSession(configuration: c)
     }()
 
-    nonisolated private static func geocode(_ name: String) async -> Place? {
+    /// open-meteo.com's place search (it forgives some typos from three letters on). Returns up to `count` places with their
+    /// coordinates, optionally only in one country.
+    nonisolated static func search(_ name: String, count: Int, countryCode: String?) async -> [CitySuggestion] {
         var c = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "1"), .init(name: "language", value: "en"), .init(name: "format", value: "json")]
+        c.queryItems = [.init(name: "name", value: name), .init(name: "count", value: String(count)), .init(name: "language", value: "en"), .init(name: "format", value: "json")]
+        if let countryCode { c.queryItems?.append(.init(name: "countryCode", value: countryCode)) }
         guard let url = c.url, let (data, _) = try? await session.data(from: url),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let r = (root["results"] as? [[String: Any]])?.first,
-              let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double else { return nil }
-        return Place(name: (r["name"] as? String) ?? name, latitude: lat, longitude: lon)
+              let results = root["results"] as? [[String: Any]] else { return [] }
+        return results.compactMap { r in
+            guard let n = r["name"] as? String, let lat = r["latitude"] as? Double, let lon = r["longitude"] as? Double,
+                  let cc = r["country_code"] as? String else { return nil }
+            return CitySuggestion(name: n, countryCode: cc, region: r["admin1"] as? String, latitude: lat, longitude: lon)
+        }
     }
 
     nonisolated private static func forecast(_ p: Place, fahrenheit: Bool) async -> Now? {
