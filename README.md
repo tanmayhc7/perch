@@ -5,7 +5,7 @@
 <p align="center"><b>Your MacBook's notch, put to work.</b><br>
 Claude Code, music, files, your day and more, one hover away.</p>
 
-<p align="center"><a href="docs/media/perch.mp4"><img src="docs/media/perch.gif" width="860" alt="Perch in under 40 seconds: the notch lights up while Claude responds, springs open into a dashboard, answers a question, takes a dropped file, swipes between music apps and through the Nest slides with the calendar, quick links, clipboard, GitHub, system, weather and volume tiles, starts a focus timer with music, turns to clear Glass, and offers an update"></a><br>
+<p align="center"><a href="docs/media/perch.mp4"><img src="docs/media/perch.gif" width="860" alt="Perch in 40 seconds: the notch lights up while Claude responds, springs open into a dashboard with the burn rate, swipes to set a token budget, answers a question, takes a dropped file, swipes between music apps, takes a screenshot in one click, swipes through the Nest slides, picks a city despite a typo, starts a focus timer with music, turns to clear Glass, and offers an update"></a><br>
 <sub>▶ <a href="docs/media/perch.mp4">Watch with sound</a></sub></p>
 
 ## Get it
