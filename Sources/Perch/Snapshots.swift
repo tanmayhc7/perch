@@ -138,6 +138,12 @@ enum Snapshots {
             // A focus timer starts and its music takes over the music tile.
             ("focus-start", .ember, { env in focusMusic(env); env.media.selectedID = "spotify" }),
             ("focus-music", .ember, { env in focusMusic(env); env.media.selectedID = FocusMusic.pageID }),
+            // The Claude tile turned to its budget page.
+            ("expanded-budget", .ember, { env in
+                env.state.mode = .expanded
+                env.state.claudePage = "budget"
+                env.claude.stats.budget = LedgerBudget(tokens: 5_000_000, usd: 20, windowHours: 24)
+            }),
             // The second slide: today's calendar beside the quick links.
             ("nest", .ember, { env in
                 env.state.mode = .expanded

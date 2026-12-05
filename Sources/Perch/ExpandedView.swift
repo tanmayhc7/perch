@@ -227,7 +227,8 @@ struct ClaudeTile: View {
                         .buttonStyle(PillButtonStyle(theme: theme, prominent: true))
                 }
             } else if snapshot {
-                statsPage(s, theme: theme)
+                // Pictures can't scroll: they show whichever page is selected.
+                if state.claudePage == "budget" { BudgetPage() } else { statsPage(s, theme: theme) }
             } else {
                 // Two pages: the stats, and (a swipe left) the budget settings.
                 ZStack(alignment: .bottomTrailing) {
