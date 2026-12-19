@@ -39,6 +39,7 @@ struct AppEnvironment {
     let state: NotchState
     let settings: AppSettings
     let claude: ClaudeModel
+    let codex: CodexModel
     let media: MediaHub
     let shelf: ShelfModel
     let calendar: CalendarModel
@@ -55,10 +56,12 @@ struct AppEnvironment {
     static func live() -> AppEnvironment {
         let settings = AppSettings()
         let state = NotchState(geometry: NotchGeometry.detect().geometry)
-        let env = AppEnvironment(state: state, settings: settings, claude: ClaudeModel(), media: MediaHub(players: [PlayerModel(source: .spotify), PlayerModel(source: .music)]),
+        let env = AppEnvironment(state: state, settings: settings, claude: ClaudeModel(), codex: CodexModel(), media: MediaHub(players: [PlayerModel(source: .spotify), PlayerModel(source: .music)]),
                                  shelf: ShelfModel(), calendar: CalendarModel(), timer: FocusTimer(), prompt: PromptModel(), focus: FocusLink(), music: FocusMusic(), updater: Updater(), widgets: WidgetHub(), capture: ScreenCapture())
         env.claude.onAlert = { [weak state] t in state?.push(t) }
         env.claude.finishAlertsEnabled = { settings.finishAlerts }
+        env.codex.onAlert = { [weak state] t in state?.push(t) }
+        env.codex.isActive = { settings.usageSource == .codex }
         env.calendar.onAlert = { [weak state] t in state?.push(t) }
         env.timer.onAlert = { [weak state] t in state?.push(t) }
         env.updater.onAlert = { [weak state] t in state?.push(t) }
@@ -93,6 +96,7 @@ struct AppEnvironment {
         AutoPalette.shared.explicitlyChosen = { settings.themeChosen }
         AutoPalette.shared.start()
         env.claude.start()
+        env.codex.start()
         env.media.start()
         env.calendar.start()
         return env
@@ -117,6 +121,7 @@ extension View {
         self.environment(env.state)
             .environment(env.settings)
             .environment(env.claude)
+            .environment(env.codex)
             .environment(env.media)
             .environment(env.shelf)
             .environment(env.calendar)

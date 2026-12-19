@@ -251,5 +251,50 @@ do {
     check(Ledger.updateBudget(tokens: .set(3_000_000), in: dir), false, "a JSON array isn't a budget file either")
 }
 
+// testReadsCodexLogs
+do {
+    // A made-up Codex session log (30 responses, then a repeat count and another product's limits), as `zstd -19` writes it.
+    let blob = Data(base64Encoded: "KLUv/WRNX10eAAaufR5QjRszwDzb+1mbx8jZvtV0ZrIhIkrKTP6xZFUVMTCBAH8AZgA/5RKlpRGfByUdVmEys5pmJSUKa8YVWN9opPwo+vkwL6M0yafW+UkxD9k0ZMTM+JDfFQjm1FiFBb0jRVPyM0oLJlLVXEClsqToHcIUTUJkIVnPohSW00jQpJlWYDXzIyZKj5QvV2H9NJkrsBCqOlAtQDWsChorr8KaombKj565KAHMy7x+PjRF0qIrS1bQxMQGmuBTXR8oc6K0eKna+lzDyPkB1S4s+bOKT8REJCc+kRWY8RfUT4zzsppQTfRQknekBSPnEz0Q87OhVqAyZQOtQEVVt7BkxUDNlCRGfGL1D4kVlTWQj8U7FjFW1OLEZpEPPQyneWoJLMs75sKQFl2m77n3XGut17nmXHNX3ta8NWfMdd2ZO+teqIw1Y838nHZzN++2pszLvMq6rru7u6sLoTLV1YW6uvC91grhg/A591jfc++51pbVueZcc/fV1rw1Z0xX3Zk7626qjDVjzdyq3dzNu6sagEplRf6BPCWQZtUIGELqHVOCoCouW2ZMG0Jvpq0NtbXhe00ZhA/C59xz/Z57z7W23s4155q7c7fmrTljqu3O3Fl3c8xYM9bM7dzN3by7zczLvNrKy7vKu8oQKlxlZaisDN9btxA+CJ9z7RuBKKgxkEdwpCAFSSmtASEHIiK0KTQGMkgMgiAIQUKAIAgBQpAQrBAoCIIQ4AQJQiOQ2gPxacDBb+ZgUY1wATD3y3ZF0UmiikXvq4MTnQSUPZ86LVzti9GBKU3XcIX+7oSWotjS5bWOE5meatm1O5ozBIXepiv2dSe0FMWWLq91nMj0VMuu3dGcISj0Nl2xrzuhpSi2dHmt40Smp1retcdx9qyJE31ttKJvzyazpSSpxeV1jhMZPfXStTuYMwQK/Y0r9nEntCjKLS6vcZzI6KmXrt3BnCFQ6G9csY87oUVRbnF5jeNERk+9dO0O5gyBQn8jVwjvNzUetaVr106YWMuW0c0Yi3PzMOaY0nRVh9eEMEO/cY09zgzVRHPF5W0ME7U59aarOzgmhBn6jWvscWaoJporLm9jmKjNqTdd3cExIczQb1xjjzNDNR8UI9ETsa9HLrp8GdPm1LhxxafD30j4z9OfZwalc7jwXH3+Rk4rTwjNLaL8VzNWxH9SjHcnjNY9rflHZAD3iqFqgj0zMB7fStFFK/r08F9Dr23gP5kPF+HfJOBdpEc+tHxaKRCKe6hPyQQpVlkObof/qPs2IXM6SNYjPctr5r5oGhVTJUwSpzsVMX0KiQ==")!
+    let plain = unwrap(try? Zstd.decompress(blob), "zstd fixture")
+    check(plain.count, 24653, "decompressed size")
+    check(String(data: plain.prefix(40), encoding: .utf8), #"{"timestamp":"2026-06-01T09:00:00.000Z","#, "decompressed text")
+    var broken = blob; broken[broken.count / 2] ^= 0xFF
+    check((try? Zstd.decompress(broken)) == plain, false, "a damaged file doesn't decode to the same text")
+    check((try? Zstd.decompress(Data("not zstd".utf8))) == nil, true, "not zstd at all")
+    check((try? Zstd.decompress(blob, limit: 1000)) == nil, true, "the output cap holds")
+
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("perch-codex-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let now = ISO8601DateFormatter().date(from: "2026-06-01T12:00:00Z")!
+    check(CodexReader(home: home).read(now: now).found, false, "no Codex folder")
+    let day = home.appendingPathComponent("sessions/2026/06/01")
+    try? FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+    try? blob.write(to: day.appendingPathComponent("rollout-a.jsonl.zst"))
+    let reader = CodexReader(home: home)
+    var u = reader.read(now: now)
+    check(u.found, true, "Codex folder found")
+    check(u.primary?.usedPercent, 42, "newest 5h limit, not the other product's 99")
+    check(u.primary?.name, "5h", "5h window name")
+    check(u.secondary?.name, "Weekly", "weekly window name")
+    check(u.secondary?.usedPercent, 41, "weekly limit")
+    check(u.plan, "plus", "plan")
+    check(u.windowTokens, 30435, "tokens in the last 5 hours, the repeat counted once")
+    check(u.model, "gpt-demo-1", "model, review agents left out")
+    check(u.working, false, "every task finished")
+    check(u.primary?.used(now: Date(timeIntervalSince1970: 1780300001)), 0, "a window that has reset counts from zero")
+
+    // A plain log, newer, with a task still running: its limits win and Codex counts as working.
+    let live = [#"{"timestamp":"2026-06-01T11:59:00.000Z","type":"event_msg","payload":{"type":"task_started"}}"#,
+                #"{"timestamp":"2026-06-01T11:59:30.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":500},"last_token_usage":{"total_tokens":500}},"rate_limits":{"primary":{"used_percent":55,"window_minutes":300,"resets_at":1780300000},"secondary":{"used_percent":43,"window_minutes":10080,"resets_at":1780900000}}}}"#,
+                #"{"timestamp":"2026-06-01T11:59:40.000Z","type":"turn_context","payload":{"model":"gpt-demo-2"}}"#,
+                "{not json"].joined(separator: "\n")
+    try? live.write(to: day.appendingPathComponent("rollout-b.jsonl"), atomically: true, encoding: .utf8)
+    u = reader.read(now: now)
+    check(u.primary?.usedPercent, 55, "newer report wins")
+    check(u.windowTokens, 30935, "both logs counted")
+    check(u.working, true, "a task is running")
+    check(u.model, "gpt-demo-2", "newest file's model")
+}
+
 print(failures == 0 ? "✓ LedgerKit checks passed" : "\(failures) check(s) failed")
 exit(failures == 0 ? 0 : 1)
