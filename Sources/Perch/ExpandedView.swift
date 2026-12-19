@@ -105,6 +105,7 @@ struct SettingsMenu: View {
     @Environment(Updater.self) private var updater
     @Environment(WidgetHub.self) private var widgets
     @Environment(ClaudeModel.self) private var claude
+    @Environment(CodexModel.self) private var codex
     @Environment(\.snapshotMode) private var snapshot
 
     var body: some View {
@@ -112,6 +113,12 @@ struct SettingsMenu: View {
         Menu {
             Picker("Theme", selection: $s.theme) {
                 ForEach(Theme.allCases) { Text($0.name).tag($0) }
+            }
+            Picker("Usage meter", selection: Binding(get: { settings.usageSource }, set: { v in
+                settings.usageSource = v
+                codex.refresh()
+            })) {
+                ForEach(UsageSource.allCases) { Text($0.name).tag($0) }
             }
             Toggle("Open on hover", isOn: $s.hoverToExpand)
             Toggle("Alert when a session finishes", isOn: $s.finishAlerts)
@@ -191,9 +198,11 @@ struct SettingsMenu: View {
 // MARK: - Tiles
 
 struct TilesRow: View {
+    @Environment(AppSettings.self) private var settings
+
     var body: some View {
         HStack(spacing: NotchLayout.gap) {
-            ClaudeTile().frame(width: 300)
+            Group { if settings.usageSource == .codex { CodexTile() } else { ClaudeTile() } }.frame(width: 300)
             MusicTile()
             VStack(spacing: NotchLayout.gap) {
                 CaptureTile()

@@ -138,6 +138,8 @@ enum Snapshots {
             // A focus timer starts and its music takes over the music tile.
             ("focus-start", .ember, { env in focusMusic(env); env.media.selectedID = "spotify" }),
             ("focus-music", .ember, { env in focusMusic(env); env.media.selectedID = FocusMusic.pageID }),
+            // Codex chosen as the usage meter.
+            ("expanded-codex", .ember, { env in env.state.mode = .expanded; env.settings.usageSource = .codex }),
             // The Claude tile turned to its budget page.
             ("expanded-budget", .ember, { env in
                 env.state.mode = .expanded
@@ -202,7 +204,7 @@ enum Snapshots {
         let settings = AppSettings(persist: false)
         settings.theme = theme
         let state = NotchState(geometry: NotchGeometry(width: 185, height: 32, hasNotch: true, midX: 0, top: 0))
-        let env = AppEnvironment(state: state, settings: settings, claude: ClaudeModel(), media: MediaHub(players: [PlayerModel(source: .spotify), PlayerModel(source: .music)], persist: false),
+        let env = AppEnvironment(state: state, settings: settings, claude: ClaudeModel(), codex: CodexModel(), media: MediaHub(players: [PlayerModel(source: .spotify), PlayerModel(source: .music)], persist: false),
                                  shelf: ShelfModel(), calendar: CalendarModel(defaults: UserDefaults(suiteName: "perch.snapshots")!), timer: FocusTimer(), prompt: PromptModel(), focus: FocusLink(defaults: UserDefaults(suiteName: "perch.snapshots")!),
                                  music: FocusMusic(defaults: UserDefaults(suiteName: "perch.snapshots")!), updater: Updater(), widgets: WidgetHub(defaults: UserDefaults(suiteName: "perch.snapshots")!), capture: ScreenCapture())
         let now = Date()
@@ -216,6 +218,18 @@ enum Snapshots {
         let c = LedgerSession(id: "c", cwd: "/Users/me/code/website", updatedAt: now.addingTimeInterval(-3600), streaming: 0,
                               reqs: (0..<20).map { req(Double($0) * 6 + 120, 30_000) })
         env.claude.loaded = true
+        env.codex.loaded = true
+        var codex = CodexUsage()
+        codex.found = true
+        codex.primary = CodexLimit(usedPercent: 38, windowMinutes: 300, resetsAt: now.addingTimeInterval(2 * 3600 + 10 * 60))
+        codex.secondary = CodexLimit(usedPercent: 61, windowMinutes: 10080, resetsAt: now.addingTimeInterval(3 * 86_400))
+        codex.plan = "plus"
+        codex.limitsAt = now
+        codex.todayTokens = 2_340_000
+        codex.windowTokens = 912_000
+        codex.model = "gpt-6.2"
+        codex.working = true
+        env.codex.usage = codex
         env.spotify.loaded = true
         env.claude.stats = ClaudeStats.compute(sessions: [a, b, c], budget: LedgerBudget(tokens: 5_000_000), now: now)
         env.claude.stats.model = "claude-sonnet-5-5"

@@ -184,6 +184,8 @@ final class AppSettings {
     var themeChosen: Bool { d.bool(forKey: "themeChosen") }
     var hoverToExpand: Bool { didSet { d.set(hoverToExpand, forKey: "hoverToExpand") } }
     var finishAlerts: Bool { didSet { d.set(finishAlerts, forKey: "finishAlerts") } }
+    /// Whose usage the first tile shows: Claude Code (token-meter) or Codex.
+    var usageSource: UsageSource { didSet { d.set(usageSource.rawValue, forKey: "usageSource") } }
     var promptModel: String { didSet { d.set(promptModel, forKey: "promptModel") } }
     /// Turn on Do Not Disturb while the focus timer runs (through the Perch Focus shortcuts).
     var focusDND: Bool { didSet { d.set(focusDND, forKey: "focusDND") } }
@@ -221,6 +223,7 @@ final class AppSettings {
         theme = Theme(rawValue: d.string(forKey: "theme") ?? "") ?? .auto
         hoverToExpand = d.bool(forKey: "hoverToExpand")
         finishAlerts = d.bool(forKey: "finishAlerts")
+        usageSource = UsageSource(rawValue: d.string(forKey: "usageSource") ?? "") ?? .claude
         focusDND = d.bool(forKey: "focusDND")
         updateNotices = d.bool(forKey: "updateNotices")
         // Before widgets could be chosen one by one, the calendar and links were on unless switched off.

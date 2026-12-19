@@ -107,6 +107,7 @@ and installs it for you. No Terminal needed. Turn the notice off in the menu if 
 - **Private by design.** Everything stays on your Mac. No analytics, no accounts, no server. Widgets only run once you switch them on.
 - **It asks before it touches anything:** calendars, Spotify and Apple Music control, screen recording (for the Screenshot and Record buttons), your location (only when you tap the weather tile's location arrow) and Do Not Disturb each ask the first time you use them.
 - **Needs [token-meter](https://github.com/tanmayhc7/claude-token-meter)** (a Claude Code plugin) for the Claude numbers. The rest works without it.
+- **Use Codex instead?** Pick **Usage meter → Codex** in the ⋯ menu. The first tile then shows Codex's 5-hour and weekly limits, today's tokens and the model, read from Codex's own logs in `~/.codex`. Nothing to install.
 - Not notarized by Apple yet; the install line takes care of the usual "unidentified developer" warning.
 
 ## For developers

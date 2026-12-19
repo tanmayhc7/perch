@@ -82,6 +82,7 @@ final class NotchController {
                 if self.env.state.isExpanded { self.collapse(restoreFocus: false) }
                 self.env.state.dragHint = false
                 self.env.claude.refresh()
+                self.env.codex.refresh()
                 self.env.calendar.reload()
             }
         }
@@ -489,6 +490,7 @@ final class NotchController {
         env.shelf.pruneMissing()
         for p in env.media.players where p.running { p.refresh() }
         env.claude.refresh()
+        env.codex.refresh()
         env.widgets.opened()
         env.updater.checkQuietly()
         // EventKit queries can take a while; run them after the first frame is on screen.

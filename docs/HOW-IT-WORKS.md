@@ -47,6 +47,7 @@ flowchart LR
 | Feature | Source | Runs when |
 | --- | --- | --- |
 | Claude tokens, cost, burn, budget | token-meter's ledger in `~/.claude/token-meter/` | Every few seconds (every second while a session is responding); cheap file reads |
+| Codex limits and tokens (when Codex is the usage meter) | Codex's session logs in `~/.codex/sessions/` (`.jsonl`, or `.jsonl.zst` unpacked by Perch's own zstd decoder) | Every 15 seconds and on open; only new or changed logs are read again |
 | Model in use | Tail of the session transcript in `~/.claude/projects/` | With each stats refresh |
 | Ask Claude | Your own `claude` command (`claude -p`) | When you press Return |
 | Spotify and Apple Music | AppleScript, plus the apps' own track-change notifications | While the app is running |
