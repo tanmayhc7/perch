@@ -97,7 +97,19 @@ public final class CodexReader: @unchecked Sendable {
                 files.append((url, mod, v.fileSize ?? 0))
             }
         }
-        files.sort { $0.1 > $1.1 }
+        // Codex compresses an idle log by writing rollout-X.jsonl.zst and then deleting rollout-X.jsonl. Caught in between,
+        // both are there: read one. The plain one if it's newer, since it may still be growing.
+        var byStem: [String: (URL, Date, Int)] = [:]
+        for f in files {
+            let stem = f.0.path.hasSuffix(".zst") ? String(f.0.path.dropLast(4)) : f.0.path
+            if let other = byStem[stem] {
+                let plainFirst = f.0.pathExtension == "jsonl" ? f : other, zst = f.0.pathExtension == "jsonl" ? other : f
+                byStem[stem] = plainFirst.1 > zst.1 ? plainFirst : zst
+            } else {
+                byStem[stem] = f
+            }
+        }
+        files = byStem.values.sorted { $0.1 > $1.1 }
         let midnight = cal.startOfDay(for: now)
         let windowStart = now.addingTimeInterval(-5 * 3600)
         var seen = Set<String>()

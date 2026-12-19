@@ -283,6 +283,13 @@ do {
     check(u.working, false, "every task finished")
     check(u.primary?.used(now: Date(timeIntervalSince1970: 1780300001)), 0, "a window that has reset counts from zero")
 
+    // Caught mid-compression, the same log is there as .jsonl and .jsonl.zst: counted once.
+    let twin = day.appendingPathComponent("rollout-a.jsonl")
+    try? plain.write(to: twin)
+    try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: twin.path)
+    check(reader.read(now: now).windowTokens, 30435, "a compressed log and its plain twin count once")
+    try? FileManager.default.removeItem(at: twin)
+
     // A plain log, newer, with a task still running: its limits win and Codex counts as working.
     let live = [#"{"timestamp":"2026-06-01T11:59:00.000Z","type":"event_msg","payload":{"type":"task_started"}}"#,
                 #"{"timestamp":"2026-06-01T11:59:30.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":500},"last_token_usage":{"total_tokens":500}},"rate_limits":{"primary":{"used_percent":55,"window_minutes":300,"resets_at":1780300000},"secondary":{"used_percent":43,"window_minutes":10080,"resets_at":1780900000}}}}"#,

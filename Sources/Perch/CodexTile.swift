@@ -24,8 +24,9 @@ final class CodexModel {
     @ObservationIgnored private let queue = DispatchQueue(label: "perch.codex", qos: .utility)
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var reading = false
-    /// Limits already warned about, by window and reset time, so each window warns once.
-    @ObservationIgnored private var warned: Set<String> = []
+    /// The reset time last warned about, per window length. Codex recomputes a window's reset time on every report and
+    /// it wobbles by a second or so, so only a clearly later reset (a new window) can warn again.
+    @ObservationIgnored private var warnedReset: [Int: Date] = [:]
 
     func start() {
         refresh()
@@ -54,8 +55,8 @@ final class CodexModel {
     private func checkLimits(_ u: CodexUsage) {
         let now = Date()
         for limit in [u.primary, u.secondary].compactMap({ $0 }) where limit.used(now: now) >= 90 {
-            let key = "\(limit.windowMinutes)-\(Int(limit.resetsAt.timeIntervalSince1970))"
-            guard warned.insert(key).inserted else { continue }
+            if let last = warnedReset[limit.windowMinutes], limit.resetsAt < last.addingTimeInterval(10 * 60) { continue }
+            warnedReset[limit.windowMinutes] = limit.resetsAt
             onAlert?(Toast(symbol: "gauge.with.dots.needle.100percent", tint: .warning,
                            title: "Codex \(limit.name.lowercased()) limit \(Int(limit.used(now: now).rounded()))% used",
                            subtitle: "Resets \(CodexTile.resetText(limit.resetsAt, now: now))"))
