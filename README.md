@@ -3,9 +3,9 @@
 <h1 align="center">Perch</h1>
 
 <p align="center"><b>Your MacBook's notch, put to work.</b><br>
-Claude Code, music, files, your day and more, one hover away.</p>
+Claude Code or Codex, music, files, your day and more, one hover away.</p>
 
-<p align="center"><a href="docs/media/perch.mp4"><img src="docs/media/perch.gif" width="860" alt="Perch in 40 seconds: the notch lights up while Claude responds, springs open into a dashboard with the burn rate, swipes to set a token budget, answers a question, takes a dropped file, swipes between music apps, takes a screenshot in one click, swipes through the Nest slides, picks a city despite a typo, starts a focus timer with music, turns to clear Glass, and offers an update"></a><br>
+<p align="center"><a href="docs/media/perch.mp4"><img src="docs/media/perch.gif" width="860" alt="Perch in 42 seconds: the notch lights up while Claude responds, springs open into a dashboard with the burn rate, swipes to set a token budget, switches the usage meter to Codex, answers a question, takes a dropped file, swipes between music apps, takes a screenshot in one click, swipes through the Nest slides, picks a city despite a typo, starts a focus timer with music, turns to clear Glass, and offers an update"></a><br>
 <sub>▶ <a href="docs/media/perch.mp4">Watch with sound</a></sub></p>
 
 ## Get it
@@ -40,6 +40,9 @@ Free · open source · macOS 14+ · Apple Silicon and Intel · no Dock icon, jus
 </tr>
 <tr>
 <td align="center" colspan="2"><img src="docs/images/budget.png" width="420" alt="The Claude tile's budget page: token, dollar and window options as chips"><br><b>Set your token budget</b><br><sub>Swipe the Claude tile left: pick a token limit, a dollar limit and a window, or clear it. It's the same budget Claude Code uses, so every session follows it.</sub></td>
+</tr>
+<tr>
+<td align="center" colspan="2"><img src="docs/images/codex.png" width="420" alt="The Codex tile: 5-hour limit ring, tokens today, plan, model and the weekly limit bar"><br><b>Codex instead of Claude Code</b><br><sub>Pick ⋯ → Usage meter → Codex. The first tile shows Codex's 5-hour and weekly limits with their reset times, today's tokens, your plan and the model, read from Codex's own logs. Nothing to install.</sub></td>
 </tr>
 <tr>
 <td align="center" colspan="2"><img src="docs/images/focus-music.png" width="560" alt="A focus timer running with music playing"><br><b>Focus timer with its own music</b><br><sub>25, 50 or 5 minutes. Play a file or a YouTube link while it runs (ad-free with Brave), and optionally turn on Do Not Disturb.</sub></td>
