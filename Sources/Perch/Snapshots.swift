@@ -77,6 +77,19 @@ enum Snapshots {
             }
         }
         do {
+            // The first tile with Codex chosen as the usage meter.
+            let env = sampleEnv(theme: .ember)
+            env.settings.usageSource = .codex
+            let tile = CodexTile().frame(width: 300, height: 154).notchEnvironment(env).environment(\.snapshotMode, true)
+                .padding(20).background(Color(red: 0.07, green: 0.06, blue: 0.08))
+            let r = ImageRenderer(content: tile)
+            r.scale = 3
+            if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: dir.appendingPathComponent("codex.png"))
+            }
+        }
+        do {
             let env = sampleEnv(theme: .ember)
             let tile = CaptureTile().frame(width: 162, height: 72).notchEnvironment(env).environment(\.snapshotMode, true)
                 .padding(20).background(Color(red: 0.07, green: 0.06, blue: 0.08))
